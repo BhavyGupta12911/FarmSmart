@@ -828,7 +828,7 @@ function calculateFertilizer(e) {
 
 // Function to generate crop recommendations based on inputs
 function generateRecommendations(location, lastCrop, soilType, budget, riskTolerance, cropPreference, landArea) {
-    // Crop database with properties
+    // Crop database containing all crop details and requirements
     const cropDatabase = {
         wheat: {
             name: "Wheat",
@@ -924,7 +924,7 @@ function generateRecommendations(location, lastCrop, soilType, budget, riskToler
             profitProbability: 60,
             avgInvestment: 40000,
             avgProfit: 70000,
-            season: "Year-round (depending on type)",
+            season: "Year-round",
             waterReq: "Medium-High",
             growthPeriod: "60-90 days"
         },
@@ -940,7 +940,7 @@ function generateRecommendations(location, lastCrop, soilType, budget, riskToler
             avgProfit: 150000,
             season: "Perennial",
             waterReq: "Medium",
-            growthPeriod: "3-5 years (for yield)"
+            growthPeriod: "3-5 years"
         },
         soybean: {
             name: "Soybean",
@@ -971,50 +971,55 @@ function generateRecommendations(location, lastCrop, soilType, budget, riskToler
             growthPeriod: "100-130 days"
         }
     };
-    
-    // Filter crops based on user inputs
+
     let filteredCrops = [];
-    
+
+    // Loop through all crops in database
     for (const cropKey in cropDatabase) {
-        const crop = cropDatabase[cropKey];
-        
-        // Check if crop is suitable for the selected region
+
+        // ✅ IMPORTANT: Clone crop object to avoid mutating original database
+        // Without this, profitProbability changes persist across runs (bug)
+        const crop = { ...cropDatabase[cropKey] };
+
+        // Filter by region suitability
         if (!crop.suitableRegions.includes(location)) continue;
-        
-        // Check if crop is suitable for soil type
+
+        // Filter by soil compatibility
         if (!crop.suitableSoil.includes(soilType)) continue;
-        
-        // Check if crop matches budget level
+
+        // Budget filtering logic
         if (budget !== crop.budgetLevel) {
-            const budgetOrder = ["low", "medium", "high", "very-high"];
-            const userBudgetIndex = budgetOrder.indexOf(budget);
-            const cropBudgetIndex = budgetOrder.indexOf(crop.budgetLevel);
-            
-            // If crop budget is significantly higher than user budget, skip
-            if (cropBudgetIndex > userBudgetIndex + 1) continue;
+            const order = ["low", "medium", "high", "very-high"];
+            const userIndex = order.indexOf(budget);
+            const cropIndex = order.indexOf(crop.budgetLevel);
+
+            // Skip crops that are too expensive compared to user's budget
+            if (cropIndex > userIndex + 1) continue;
         }
-        
-        // Check if crop matches risk tolerance
+
+        // Risk filtering
         if (riskTolerance === "low" && crop.riskLevel === "high") continue;
+
+        // Adjust profit probability for medium-risk users selecting high-risk crops
         if (riskTolerance === "medium" && crop.riskLevel === "high") {
             crop.profitProbability = Math.max(crop.profitProbability - 15, 30);
         }
-        
-        // Check crop preference if specified
+
+        // Filter by crop preference (if selected)
         if (cropPreference && crop.cropType !== cropPreference) continue;
-        
-        // Crop rotation check
-        if (lastCrop === cropKey || (lastCrop === "wheat" && cropKey === "wheat")) {
+
+        // Crop rotation penalty (avoid repeating same crop)
+        if (lastCrop === cropKey) {
             crop.profitProbability = Math.max(crop.profitProbability - 10, 40);
         }
-        
-        // Add to filtered list
+
+        // Add valid crop to results
         filteredCrops.push(crop);
     }
-    
-    // Sort by profit probability (descending)
+
+    // Sort crops by highest profit probability
     filteredCrops.sort((a, b) => b.profitProbability - a.profitProbability);
-    
+
     // Return top 3 recommendations
     return filteredCrops.slice(0, 3);
 }
